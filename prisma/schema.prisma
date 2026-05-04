@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  OPERATIONS
+  FINANCE
+  GUIDE
+}
+
+enum TripStatus {
+  DRAFT
+  OPEN
+  FULL
+  CLOSED
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  WAITLISTED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  REFUNDED
+  CANCELLED
+}
+
+enum BookingSource {
+  INSTAGRAM
+  WHATSAPP
+  WEBSITE
+  REFERRAL
+  WALK_IN
+  PARTNER
+  OTHER
+}
+
+enum PaymentMethod {
+  CASH
+  OMT
+  WISH
+  BANK_TRANSFER
+  ONLINE
+  CARD
+  COMPLIMENTARY
+}
+
+enum AttendanceStatus {
+  PENDING
+  CHECKED_IN
+  NOT_ARRIVED
+  CANCELLED
+  NO_SHOW
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(SUPER_ADMIN)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Trip {
+  id                String     @id @default(cuid())
+  title             String
+  destination       String
+  date              DateTime
+  departureTime     String?
+  returnTime        String?
+  meetingPoint      String?
+  capacity          Int
+  pricePerPerson    Int        // stored in cents/minor units
+  breakfastEnabled  Boolean    @default(false)
+  breakfastPrice    Int        @default(0)
+  status            TripStatus @default(DRAFT)
+  description       String?
+  notes             String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  bookings   Booking[]
+  passengers Passenger[]
+
+  @@index([date])
+  @@index([status])
+}
+
+model Customer {
+  id               String   @id @default(cuid())
+  fullName         String
+  phone            String   @unique
+  email            String?
+  emergencyContact String?
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  bookings Booking[]
+
+  @@index([fullName])
+}
+
+model Booking {
+  id             String         @id @default(cuid())
+  bookingNumber  String         @unique
+  tripId         String
+  customerId     String
+  passengerCount Int            @default(1)
+  totalAmount    Int            @default(0)
+  amountPaid     Int            @default(0)
+  paymentStatus  PaymentStatus  @default(UNPAID)
+  bookingStatus  BookingStatus  @default(PENDING)
+  source         BookingSource  @default(OTHER)
+  notes          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  trip       Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  passengers Passenger[]
+  payments   Payment[]
+
+  @@index([tripId])
+  @@index([customerId])
+  @@index([paymentStatus])
+  @@index([bookingStatus])
+}
+
+model Passenger {
+  id               String           @id @default(cuid())
+  bookingId        String
+  tripId           String
+  fullName         String
+  phone            String?
+  breakfast        Boolean          @default(false)
+  seatNumber       Int?
+  attendanceStatus AttendanceStatus @default(PENDING)
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  trip    Trip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, seatNumber])
+  @@index([bookingId])
+  @@index([tripId])
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  bookingId  String
+  amount     Int
+  method     PaymentMethod @default(CASH)
+  date       DateTime      @default(now())
+  receivedBy String?
+  note       String?
+  createdAt  DateTime      @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([date])
+}
